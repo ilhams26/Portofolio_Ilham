@@ -2,33 +2,26 @@
   "use strict";
 
   /* ===== DETECT TOUCH DEVICE ===== */
-  const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   const isMobile = window.matchMedia('(max-width: 768px)').matches;
 
-  /* ===== SCROLL REVEAL WITH STAGGER ANIMATION ===== */
+  /* ===== SCROLL REVEAL ===== */
   const revealObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("visible");
-          
-          // Stagger animation for child elements - reduced delay on mobile
-          const staggerDelay = isMobile ? 0.05 : 0.1;
-          const children = entry.target.querySelectorAll('.stagger-child, .skill-chip, .service-card, .project-card, .cert-card, .project-tag, .timeline-card');
-          children.forEach((child, index) => {
-            child.style.transitionDelay = `${index * staggerDelay}s`;
-            child.classList.add('visible');
-            child.style.opacity = '0';
-            child.style.transform = 'translateY(16px)';
-            setTimeout(() => {
-              child.style.transition = 'opacity 0.6s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1)';
-              child.style.opacity = '1';
-              child.style.transform = 'translateY(0)';
-            }, 50);
-          });
-          
-          revealObserver.unobserve(entry.target);
-        }
+        if (!entry.isIntersecting) return;
+
+        const el = entry.target;
+        el.classList.add("visible");
+
+        // Once revealed, drop the reveal styles so card hover/tilt
+        // transitions are not slowed down by the reveal transition.
+        const delay = parseFloat(getComputedStyle(el).transitionDelay) || 0;
+        setTimeout(() => {
+          el.classList.remove("reveal", "visible");
+          el.style.transitionDelay = "";
+        }, 800 + delay * 1000);
+
+        revealObserver.unobserve(el);
       });
     },
     { threshold: isMobile ? 0.05 : 0.1, rootMargin: "0px 0px -20px 0px" }
@@ -37,41 +30,6 @@
   document.querySelectorAll(".reveal").forEach((el) => {
     revealObserver.observe(el);
   });
-
-  /* ===== PARALLAX SCROLLING (Disabled on mobile/touch devices) ===== */
-  if (!isMobile && !isTouchDevice && window.matchMedia('(min-width: 769px)').matches) {
-    let ticking = false;
-    
-    function updateParallax() {
-      const scrollY = window.scrollY;
-      
-      // Hero visual parallax
-      const heroVisual = document.querySelector('.hero-visual');
-      if (heroVisual) {
-        const heroOffset = scrollY * 0.5;
-        heroVisual.style.transform = `translateY(${heroOffset}px)`;
-      }
-      
-      // Background shapes parallax (avatar rings, badges)
-      const parallaxShapes = document.querySelectorAll('.avatar-ring, .float-badge, .about-deco');
-      parallaxShapes.forEach((shape, index) => {
-        const speed = 0.3 + (index * 0.1);
-        const offset = scrollY * speed;
-        shape.style.transform = `translateY(${offset}px)`;
-      });
-      
-      ticking = false;
-    }
-    
-    function requestParallaxTick() {
-      if (!ticking) {
-        requestAnimationFrame(updateParallax);
-        ticking = true;
-      }
-    }
-    
-    window.addEventListener('scroll', requestParallaxTick, { passive: true });
-  }
 
   /* ===== SPLIT TEXT ANIMATION FOR HERO H1 ===== */
   function splitTextReveal() {
@@ -201,46 +159,41 @@
     });
   });
 
-  /* ===== PROJECT CARD IMAGE PARALLAX ON HOVER (Desktop only) ===== */
-  if (!isTouchDevice) {
-    document.querySelectorAll('.project-card').forEach((card) => {
-      const img = card.querySelector('.project-img img, .project-img-placeholder');
-      if (!img) return;
-      
-      card.addEventListener('mousemove', (e) => {
-        const rect = card.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const centerX = rect.width / 2;
-        const centerY = rect.height / 2;
-        
-        const percentX = (x - centerX) / centerX;
-        const percentY = (y - centerY) / centerY;
-        
-        const moveX = percentX * 15;
-        const moveY = percentY * 15;
-        
-        img.style.transform = `scale(1.1) translate(${moveX}px, ${moveY}px)`;
+  /* ===== POINTER TILT + SPOTLIGHT (cards & hero portrait) ===== */
+  const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (canHover && !reduceMotion) {
+    const bindTilt = (el, maxTilt, lift) => {
+      let raf = 0;
+
+      el.addEventListener("pointermove", (e) => {
+        const rect = el.getBoundingClientRect();
+        const px = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        const py = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+
+        el.style.setProperty("--mx", (px * 100).toFixed(2) + "%");
+        el.style.setProperty("--my", (py * 100).toFixed(2) + "%");
+
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          const rx = ((0.5 - py) * maxTilt).toFixed(2);
+          const ry = ((px - 0.5) * maxTilt).toFixed(2);
+          el.style.transform =
+            `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(-${lift}px)`;
+        });
       });
-      
-      card.addEventListener('mouseleave', () => {
-        img.style.transform = 'scale(1) translate(0, 0)';
+
+      el.addEventListener("pointerleave", () => {
+        cancelAnimationFrame(raf);
+        el.style.transform = "";
       });
-    });
-  } else {
-    // On touch devices, add tap-to-expand effect for project cards
-    document.querySelectorAll('.project-card').forEach((card) => {
-      let expanded = false;
-      card.addEventListener('click', (e) => {
-        // Don't prevent default - allow normal link navigation
-        if (!expanded) {
-          card.style.transform = 'scale(1.02)';
-          setTimeout(() => {
-            card.style.transform = '';
-          }, 200);
-        }
-      });
-    });
+    };
+
+    document.querySelectorAll(".xcard").forEach((card) => bindTilt(card, 3, 3));
+
+    const heroWrap = document.querySelector(".hero-avatar-wrap");
+    if (heroWrap) bindTilt(heroWrap, 4, 0);
   }
 
   /* ===== TYPEWRITER ===== */
@@ -309,56 +262,6 @@
     counterObserver.observe(el);
   });
 
-  /* ===== TIMELINE STAR ANIMATION ===== */
-  const timeline = document.querySelector(".timeline");
-  const star = document.querySelector(".timeline-star");
-  
-  if (timeline && star) {
-    window.addEventListener("scroll", () => {
-      const scrollY = window.scrollY;
-      const timelineRect = timeline.getBoundingClientRect();
-      const absoluteTop = timelineRect.top + scrollY;
-      const timelineHeight = timeline.offsetHeight;
-      
-      const viewportMiddle = window.innerHeight / 2;
-      const startPoint = absoluteTop - viewportMiddle;
-      const endPoint = absoluteTop + timelineHeight - viewportMiddle;
-      
-      let progress = 0;
-      if (scrollY >= startPoint && scrollY <= endPoint) {
-        progress = (scrollY - startPoint) / (endPoint - startPoint);
-      } else if (scrollY > endPoint) {
-        progress = 1;
-      }
-      
-      const starTop = progress * timelineHeight;
-      star.style.top = `${starTop}px`;
-    }, { passive: true });
-  }
-
-  /* ===== 3D TILT EFFECT (Desktop only) ===== */
-  if (!isTouchDevice) {
-    document.querySelectorAll(".tilt-card").forEach((card) => {
-      card.addEventListener("mousemove", (e) => {
-        const rect = card.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const cx = rect.width / 2;
-        const cy = rect.height / 2;
-        const rotX = ((y - cy) / cy) * -7;
-        const rotY = ((x - cx) / cx) * 7;
-        card.style.transform = `perspective(1000px) rotateX(${rotX}deg) rotateY(${rotY}deg) translateY(-6px)`;
-      });
-      card.addEventListener("mouseleave", () => {
-        card.style.transform = "perspective(1000px) rotateX(0) rotateY(0) translateY(0)";
-        card.style.transition = "transform 0.5s ease";
-      });
-      card.addEventListener("mouseenter", () => {
-        card.style.transition = "transform 0.1s ease";
-      });
-    });
-  }
-
   /* ===== BUTTON RIPPLE EFFECT ===== */
   function createRipple(event) {
     const button = event.currentTarget;
@@ -376,7 +279,7 @@
   }
 
   document.querySelectorAll(
-    '.btn-primary, .btn-secondary, .btn-contact, .overlay-btn, .cert-preview-btn, button[type="submit"]'
+    '.btn-primary, .btn-secondary, .btn-contact, .xp-link, .xc-link, button[type="submit"]'
   ).forEach(button => {
     button.addEventListener('click', createRipple);
   });

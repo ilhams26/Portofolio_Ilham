@@ -125,14 +125,28 @@
 
   function showFormStatus(message, type) {
     if (!formStatus) return;
-    formStatus.className = "form-status " + type;
-    // Use textContent for plain text, sanitize if HTML is needed
-    if (type === "error" && message.includes("<")) {
-      // For error messages that may contain links, sanitize them properly
-      formStatus.innerHTML = message;
-    } else {
-      formStatus.textContent = message;
-    }
+    
+    // Remove any previous status
+    formStatus.className = "form-status";
+    formStatus.innerHTML = "";
+    
+    // Add new status with animation
+    setTimeout(() => {
+      formStatus.className = "form-status " + type;
+      
+      // Create message container for better structure
+      const messageContainer = document.createElement('div');
+      messageContainer.style.flex = "1";
+      
+      // For error messages with HTML links, use innerHTML carefully
+      if (type === "error" && message.includes("<a")) {
+        messageContainer.innerHTML = message;
+      } else {
+        messageContainer.textContent = message;
+      }
+      
+      formStatus.appendChild(messageContainer);
+    }, 10);
   }
 
   if (contactForm && submitBtn) {
@@ -154,21 +168,21 @@
       const message = sanitizeInput(messageRaw);
 
       if (!name || !email || !message) {
-        showFormStatus("⚠️ Mohon lengkapi semua kolom yang wajib diisi.", "error");
+        showFormStatus("Mohon lengkapi semua kolom yang wajib diisi.", "error");
         return;
       }
 
       // Basic email format validation
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        showFormStatus("⚠️ Format email tidak valid.", "error");
+        showFormStatus("Format email tidak valid. Mohon periksa kembali.", "error");
         return;
       }
 
       // Deteksi jika dibuka langsung sebagai file:/// (bukan melalui web server)
       if (window.location.protocol === "file:") {
         showFormStatus(
-          "⚠️ Pengiriman pesan memerlukan web server. Silakan buka melalui server lokal: http://localhost/Portofolio_Ilham/ atau saat website sudah di-hosting online.",
+          "Pengiriman pesan memerlukan web server. Silakan buka melalui server lokal atau saat website sudah di-hosting online.",
           "error"
         );
         return;
@@ -203,19 +217,24 @@
 
         if (isSuccess) {
           showFormStatus(
-            "🎉 Terima kasih! Pesan Anda berhasil dikirim. Saya akan segera menghubungi Anda melalui email.",
+            "Terima kasih! Pesan Anda berhasil dikirim. Saya akan segera menghubungi Anda melalui email.",
             "success"
           );
           contactForm.reset();
           submitBtn.style.background = "#22c55e";
-          submitBtn.innerHTML = `<span>Terkirim!</span>`;
+          submitBtn.innerHTML = `
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Terkirim!</span>
+          `;
         } else {
           throw new Error("FormSubmit rejected");
         }
       } catch (err) {
         console.error("Gagal mengirim pesan:", err);
         showFormStatus(
-          `⚠️ Maaf, terjadi kendala saat mengirim pesan. Silakan coba beberapa saat lagi atau hubungi saya langsung melalui <a href="mailto:ilhamsimarmata.26@gmail.com" style="color: var(--accent); text-decoration: underline;">Email</a> atau <a href="https://wa.me/6281265398468" target="_blank" rel="noopener noreferrer" style="color: var(--accent); text-decoration: underline;">WhatsApp</a>.`,
+          `Maaf, terjadi kendala saat mengirim pesan. Silakan coba beberapa saat lagi atau hubungi saya langsung melalui <a href="mailto:ilhamsimarmata.26@gmail.com">Email</a> atau <a href="https://wa.me/6281265398468" target="_blank" rel="noopener noreferrer">WhatsApp</a>.`,
           "error"
         );
       } finally {

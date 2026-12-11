@@ -10,53 +10,87 @@
 
   if (!modal) return;
 
+  const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  let lastFocused = null;
+
+  // Keep the hidden dialog out of the tab order until it opens.
+  modal.setAttribute("inert", "");
+
   function openModal(src, title, issuer) {
+    lastFocused = document.activeElement;
+
     if (src && src !== "#") {
       modalImg.src = src;
+      modalImg.alt = title ? "Preview " + title : "Preview sertifikat";
       modalImg.style.display = "block";
     } else {
       modalImg.style.display = "none";
     }
+
     modalH3.textContent = title  || "";
     modalP.textContent  = issuer || "";
     modal.classList.add("open");
+    modal.removeAttribute("inert");
     document.body.style.overflow = "hidden";
+    closeBtn?.focus();
   }
 
   function closeModal() {
+    if (!modal.classList.contains("open")) return;
+
     modal.classList.remove("open");
+    modal.setAttribute("inert", "");
     document.body.style.overflow = "";
     setTimeout(() => { modalImg.src = ""; }, 300);
+    lastFocused?.focus();
   }
 
-  // Attach open to each cert card
+  // Wire every certificate card (media button + footer button).
   document.querySelectorAll(".cert-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      const imgEl   = card.querySelector(".cert-img-wrap img");
-      const title   = card.querySelector(".cert-info h4")?.textContent;
-      const issuer  = card.querySelector(".cert-issuer")?.textContent;
-      const src     = imgEl ? imgEl.src : null;
-      openModal(src, title, issuer);
-    });
-  });
+    const imgEl    = card.querySelector(".xc-media img");
+    const title    = card.querySelector(".xc-title")?.textContent.trim();
+    const issuerEl = card.querySelector(".xc-meta .issuer");
+    const yearEl   = card.querySelector(".xc-meta .year");
+    const issuer   = issuerEl
+      ? issuerEl.textContent.trim() + (yearEl ? " · " + yearEl.textContent.trim() : "")
+      : "";
 
-  // Also wire preview button explicitly
-  document.querySelectorAll(".cert-preview-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const card    = btn.closest(".cert-card");
-      const imgEl   = card?.querySelector(".cert-img-wrap img");
-      const title   = card?.querySelector(".cert-info h4")?.textContent;
-      const issuer  = card?.querySelector(".cert-issuer")?.textContent;
-      openModal(imgEl ? imgEl.src : null, title, issuer);
+    card.querySelectorAll(".xc-media, .xc-link").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openModal(imgEl ? imgEl.src : null, title, issuer);
+      });
     });
   });
 
   // Close
   closeBtn?.addEventListener("click", closeModal);
   backdrop?.addEventListener("click", closeModal);
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeModal();
+    if (!modal.classList.contains("open")) return;
+
+    if (e.key === "Escape") {
+      closeModal();
+      return;
+    }
+
+    // Trap focus inside the dialog while it is open.
+    if (e.key === "Tab") {
+      const focusables = Array.from(modal.querySelectorAll(FOCUSABLE));
+      if (!focusables.length) return;
+
+      const first = focusables[0];
+      const last  = focusables[focusables.length - 1];
+
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   });
 
 })();

@@ -1,27 +1,92 @@
 # Directory Index
 DirectoryIndex index.html
 
-# 1. Security Headers (dibungkus IfModule agar kompatibel dengan shared hosting / InfinityFree)
 <IfModule mod_headers.c>
-    # Prevent clickjacking
-    Header set X-Frame-Options "SAMEORIGIN"
+    # 1. Content Security Policy (CSP) - Strict policy without unsafe-inline
+    # All inline styles and scripts have been moved to external files
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://formsubmit.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://formsubmit.co; object-src 'none'; upgrade-insecure-requests;"
     
-    # Prevent MIME-type sniffing
-    Header set X-Content-Type-Options "nosniff"
+    # 2. X-Frame-Options - Prevent clickjacking (DENY is more secure than SAMEORIGIN)
+    Header always set X-Frame-Options "DENY"
     
-    # Referrer policy
-    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    # 3. X-Content-Type-Options - Prevent MIME-type sniffing
+    Header always set X-Content-Type-Options "nosniff"
     
-    # Content Security Policy (Allowlist untuk assets, fonts, CDN Three.js, dan FormSubmit)
-    Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://formsubmit.co; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://formsubmit.co;"
+    # 4. Strict-Transport-Security (HSTS) - Force HTTPS (only enable if using HTTPS)
+    # Uncomment the line below when site is fully on HTTPS
+    # Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    
+    # 5. Referrer-Policy - Control referrer information
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    
+    # 6. Permissions-Policy (formerly Feature-Policy) - Control browser features
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()"
+    
+    # 7. X-XSS-Protection - Legacy XSS filter (modern browsers use CSP instead)
+    Header always set X-XSS-Protection "1; mode=block"
+    
+    # 8. Remove server version information
+    Header always unset X-Powered-By
+    Header always unset Server
+    
+    # 9. Cache-Control for sensitive pages
+    <FilesMatch "\.(html|htm|php)$">
+        Header set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+        Header set Pragma "no-cache"
+        Header set Expires "0"
+    </FilesMatch>
 </IfModule>
 
-# 2. Browser Caching
+# Hide server signature
+ServerSignature Off
+
+# Disable directory browsing
+Options -Indexes
+
+# BROWSER CACHING - Static Assets Only
 <IfModule mod_expires.c>
     ExpiresActive On
+    
+    # Images
     ExpiresByType image/webp "access plus 1 year"
     ExpiresByType image/png "access plus 1 year"
     ExpiresByType image/jpeg "access plus 1 year"
+    ExpiresByType image/jpg "access plus 1 year"
+    ExpiresByType image/gif "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType image/x-icon "access plus 1 year"
+    
+    # CSS and JavaScript
     ExpiresByType text/css "access plus 1 month"
     ExpiresByType application/javascript "access plus 1 month"
+    ExpiresByType text/javascript "access plus 1 month"
+    
+    # Fonts
+    ExpiresByType font/woff "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType application/font-woff "access plus 1 year"
+    ExpiresByType application/font-woff2 "access plus 1 year"
+    
+    # PDF and Documents
+    ExpiresByType application/pdf "access plus 1 month"
+    
+    # HTML - short cache for dynamic content
+    ExpiresByType text/html "access plus 0 seconds"
 </IfModule>
+
+# ADDITIONAL SECURITY MEASURES
+
+# Protect sensitive files
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Protect .htaccess itself
+<Files .htaccess>
+    Require all denied
+</Files>
+
+# Prevent access to backup files
+<FilesMatch "\.(bak|config|sql|fla|psd|ini|log|sh|inc|swp|dist)$">
+    Require all denied
+</FilesMatch>
